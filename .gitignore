@@ -111,7 +111,7 @@ terraform.tfvars
 # =========================
 # Large local datasets
 # =========================
-demo-images/
+demo-videos/
 temp/
 outputs/
 
