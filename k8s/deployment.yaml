@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wildfire-api
+  namespace: default
+  labels:
+    app: wildfire-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wildfire-api
+  template:
+    metadata:
+      labels:
+        app: wildfire-api
+    spec:
+      containers:
+        - name: wildfire-api
+          image: australia-southeast1-docker.pkg.dev/cloud-assignment-1-493610/wildfire-repo/wildfire-api:latest
+          ports:
+            - containerPort: 8000
+          resources:
+            requests:
+              cpu: "1.0"
+              memory: "1Gi"
+            limits:
+              cpu: "1.0"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 3

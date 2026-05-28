@@ -1,0 +1,121 @@
+# =========================
+# Python
+# =========================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Python environment files
+.python-version
+
+# =========================
+# FastAPI / Uvicorn
+# =========================
+*.log
+
+# =========================
+# IDEs / Editors
+# =========================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# =========================
+# OS files
+# =========================
+.DS_Store
+Thumbs.db
+
+# =========================
+# Docker
+# =========================
+.dockerignore
+
+# =========================
+# Kubernetes
+# =========================
+*.kubeconfig
+
+# =========================
+# Testing / Benchmarking
+# =========================
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Locust results
+locust_stats*
+results*.csv
+*.stats.csv
+
+# Generated benchmark outputs
+benchmark_report_generated/
+charts/
+
+# =========================
+# Jupyter
+# =========================
+.ipynb_checkpoints/
+
+# =========================
+# Build / Distribution
+# =========================
+build/
+dist/
+*.egg-info/
+
+# =========================
+# Environment / Secrets
+# =========================
+.env
+.env.*
+secrets/
+*.pem
+*.key
+*.crt
+
+# GCP credentials
+gcp-key.json
+
+# =========================
+# Terraform (if you add IaC)
+# =========================
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+terraform.tfvars
+
+# =========================
+# Docker runtime leftovers
+# =========================
+*.tar
+
+# =========================
+# Model checkpoints (OPTIONAL)
+# =========================
+# Keep this commented IF you want the model in Git
+# Uncomment if model is too large
+# fire-models/*.pt
+
+# =========================
+# Large local datasets
+# =========================
+demo-images/
+temp/
+outputs/
+
+# =========================
+# Mac/Linux hidden files
+# =========================
+.*~

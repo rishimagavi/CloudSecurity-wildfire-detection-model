@@ -1,0 +1,214 @@
+# Install terraform and add to PATH
+# Install Google Cloud SDK
+
+gcloud auth list
+gcloud auth application-default login
+gcloud services enable compute.googleapis.com --project=cloud-assignment-1-493610
+gcloud services enable container.googleapis.com --project=cloud-assignment-1-493610
+gcloud services enable cloudbuild.googleapis.com --project=cloud-assignment-1-493610
+gcloud services enable artifactregistry.googleapis.com --project=cloud-assignment-1-493610
+
+ssh-keygen -t rsa -b 4096
+
+# Local Docker commands (before switching to VM build)
+docker build -t wildfire-api .
+docker tag wildfire-api rishimagavi/wildfire-api:latest
+docker push rishimagavi/wildfire-api:latest
+docker run -p 8000:8000 rishimagavi/wildfire-api:latest
+docker images rishimagavi/wildfire-api
+docker pull rishimagavi/wildfire-api:latest
+
+# Artifact Registry setup
+gcloud artifacts repositories create wildfire-repo --repository-format=docker --location=australia-southeast1 --description="Wildfire detection backend repository"
+gcloud artifacts repositories add-iam-policy-binding wildfire-repo --location=australia-southeast1 --member="allUsers" --role="roles/artifactregistry.reader"
+
+# Run from terraform/ folder
+I:\Terraform\terraform.exe init
+I:\Terraform\terraform.exe plan
+I:\Terraform\terraform.exe apply
+I:\Terraform\terraform.exe destroy
+
+# Check running VMs
+gcloud compute instances list --project=cloud-assignment-1-493610
+
+# Fix nodeport firewall (manual — now in main.tf)
+gcloud compute firewall-rules create allow-nodeport --allow tcp:30080 --source-ranges 0.0.0.0/0 --network k8s-vpc --project cloud-assignment-1-493610
+gcloud compute firewall-rules delete allow-nodeport --project=cloud-assignment-1-493610 --quiet
+
+
+# Clear old fingerprints (run every time VMs are recreated)
+ssh-keygen -R <IP_ADDRESS>
+
+# SSH into VMs
+ssh -i I:\Gcloud\keys -o StrictHostKeyChecking=no ubuntu@<IP>
+
+# Copy setup scripts to all VMs
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no setup_k8s.sh ubuntu@<MASTER_IP>:~/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no setup_k8s.sh ubuntu@<WORKER1_IP>:~/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no setup_k8s.sh ubuntu@<WORKER2_IP>:~/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no setup_master.sh ubuntu@<MASTER_IP>:~/
+
+# Copy k8s files to master
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no -r k8s ubuntu@<MASTER_IP>:~/
+
+# Copy project files to master
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no -r demo-images ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no locustfile.py ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no run_tests.sh ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no Dockerfile ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no requirements.txt ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no -r app ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no -r fire-models ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/
+
+# Download results from master
+scp -i I:\Gcloud\keys -o StrictHostKeyChecking=no ubuntu@<MASTER_IP>:~/wildfire-detection-backend-cloud-app/results_*.csv "D:\path\to\project\"
+
+
+# Run on ALL 3 VMs
+chmod +x setup_k8s.sh && ./setup_k8s.sh
+
+# Run on MASTER ONLY
+chmod +x setup_master.sh && ./setup_master.sh
+
+# Configure kubectl (master only — if not done by script)
+mkdir -p $HOME/.kube
+sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+sudo chown $(id -u):$(id -g) $HOME/.kube/config
+
+# Install Calico network plugin (master only)
+kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.27.0/manifests/calico.yaml
+
+# Get join command (master only — when token expires)
+kubeadm token create --print-join-command
+
+# Run on BOTH WORKERS
+sudo kubeadm join <master_ip>:6443 --token <token> --discovery-token-ca-cert-hash sha256:<hash>
+
+# Reset Kubernetes (when restarting from scratch)
+sudo kubeadm reset -f
+sudo rm -rf /etc/kubernetes /var/lib/etcd $HOME/.kube
+sudo systemctl restart containerd
+
+# Check cluster
+kubectl get nodes
+kubectl get nodes -o wide
+kubectl get pods
+kubectl get pods -o wide
+kubectl get pods -w
+kubectl get services
+kubectl get service wildfire-api-service
+kubectl get service wildfire-api-service -o yaml
+
+
+# Install Docker
+sudo apt-get install -y docker-ce docker-ce-cli
+sudo systemctl start docker
+sudo systemctl enable docker
+sudo usermod -aG docker ubuntu
+newgrp docker
+
+# Authenticate with Artifact Registry
+gcloud auth login --no-launch-browser
+sudo gcloud auth login --no-launch-browser
+gcloud auth configure-docker australia-southeast1-docker.pkg.dev
+sudo gcloud auth configure-docker australia-southeast1-docker.pkg.dev
+
+# Build and push image
+sudo docker build -t australia-southeast1-docker.pkg.dev/cloud-assignment-1-493610/wildfire-repo/wildfire-api:latest .
+sudo docker push australia-southeast1-docker.pkg.dev/cloud-assignment-1-493610/wildfire-repo/wildfire-api:latest
+
+# Create folders on VM
+mkdir -p ~/wildfire-detection-backend-cloud-app
+mkdir -p ~/wildfire-detection-backend-cloud-app/app
+
+
+# Deploy app
+kubectl apply -f ~/k8s/deployment.yaml
+kubectl apply -f ~/k8s/service.yaml
+
+# Check deployment
+kubectl rollout status deployment/wildfire-api
+kubectl rollout restart deployment/wildfire-api
+kubectl describe pod <pod_name>
+kubectl logs <pod_name>
+kubectl logs <pod_name> --tail=20
+
+# Scale pods
+kubectl scale deployment wildfire-api --replicas=1
+kubectl scale deployment wildfire-api --replicas=2
+kubectl scale deployment wildfire-api --replicas=4
+kubectl scale deployment wildfire-api --replicas=8
+
+# Test API
+curl -s http://<WORKER_IP>:30080/
+curl -v http://<WORKER_IP>:30080/api/predict -X POST -H "Content-Type: application/json" -d '{"uuid":"test","image":"invalid"}'
+
+
+# Install Locust (venv approach — recommended)
+sudo apt-get install -y python3.10-venv
+python3 -m venv ~/locust-env
+source ~/locust-env/bin/activate
+pip install locust==2.43.4
+locust --version
+
+# Run individual tests
+locust -f locustfile.py --host=http://<IP>:30080 --headless -u 10 -r 1 --run-time 90s --csv=results_1pod || true
+locust -f locustfile.py --host=http://<IP>:30080 --headless -u 20 -r 1 --run-time 90s --csv=results_2pod || true
+locust -f locustfile.py --host=http://<IP>:30080 --headless -u 40 -r 1 --run-time 90s --csv=results_4pod || true
+locust -f locustfile.py --host=http://<IP>:30080 --headless -u 80 -r 1 --run-time 90s --csv=results_8pod || true
+
+# Run via test script
+chmod +x run_tests.sh && ./run_tests.sh
+
+# Run with UI (from local machine)
+locust -f locustfile.py --host=http://<WORKER_IP>:30080
+
+# View CSV results
+cat results_1pod_stats.csv
+cat results_2pod_stats.csv
+cat results_4pod_stats.csv
+cat results_8pod_stats.csv
+
+
+
+# Kubernetes diagnostics
+kubectl describe pod <pod_name>
+kubectl describe service wildfire-api-service
+kubectl describe pod <pod_name> | grep -A5 Events
+kubectl get pods -n kube-system
+kubectl top pods
+
+# System diagnostics
+systemctl status kubelet
+journalctl -xeu kubelet | tail -30
+crictl --runtime-endpoint unix:///var/run/containerd/containerd.sock ps -a | grep kube | grep -v pause
+sudo systemctl restart containerd
+sudo systemctl restart kubelet
+
+# Network diagnostics
+curl -s http://<IP>:30080/
+ping google.com
+nslookup storage.googleapis.com
+ipconfig /flushdns
+
+# File system
+ls -lh ~/wildfire-detection-backend-cloud-app/
+ls results_*.csv
+
+
+# Check current IPs after terraform apply
+gcloud compute instances list --project=cloud-assignment-1-493610
+
+# Typical structure
+Master:    <master_public_ip>   private: 10.0.0.x
+Worker 1:  <worker1_public_ip>
+Worker 2:  <worker2_public_ip>
+
+# Find cluster service IP
+kubectl get service wildfire-api-service
+
+# Find which worker node pod is on
+kubectl get pods -o wide
+
+# Find worker private IPs
+kubectl get nodes -o wide
